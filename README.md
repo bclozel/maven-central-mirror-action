@@ -7,9 +7,9 @@ GitHub Actions to route Maven and Gradle builds through a Maven Central mirror.
 Makes all later Maven and Gradle builds in the job download Maven Central artifacts from a mirror.
 
 ```
-Maven  ──► MAVEN_ARGS / MAVEN_CONFIG --global-settings settings.xml ──┐
-mvnw   ──► MVNW_REPOURL (Maven distribution) ─────────────────────────┼──► mirror ──► Maven Central
-Gradle ──► ~/.gradle/init.d/maven-mirror.init.gradle ─────────────────┘
+Maven  ──► MAVEN_ARGS / MAVEN_CONFIG --global-settings maven-central-mirror.settings.xml ──┐
+mvnw   ──► MVNW_REPOURL (Maven distribution) ─────────────────────────────────────────────────┼──► mirror ──► Maven Central
+Gradle ──► ~/.gradle/init.d/maven-central-mirror.init.gradle ────────────────────────────────┘
 ```
 
 | Input      | Description                                          |
@@ -55,7 +55,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # Step conditions can't read secrets
-      HAS_MAVEN_MIRROR: ${{ secrets.MAVEN_MIRROR_URL != '' }}
+      HAS_MAVEN_CENTRAL_MIRROR: ${{ secrets.MAVEN_CENTRAL_MIRROR_URL != '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -66,16 +66,16 @@ jobs:
 
       # Optional: proves the build doesn't bypass the mirror
       - name: Blackhole Maven Central
-        if: ${{ env.HAS_MAVEN_MIRROR == 'true' }}
+        if: ${{ env.HAS_MAVEN_CENTRAL_MIRROR == 'true' }}
         uses: mhalbritter/maven-central-proxying/.github/actions/blackhole-maven-central@main
 
       - name: Set up Maven Central mirror
-        if: ${{ env.HAS_MAVEN_MIRROR == 'true' }}
+        if: ${{ env.HAS_MAVEN_CENTRAL_MIRROR == 'true' }}
         uses: mhalbritter/maven-central-proxying/.github/actions/maven-central-mirror@main
         with:
-          url: ${{ secrets.MAVEN_MIRROR_URL }}
-          username: ${{ secrets.MAVEN_MIRROR_USERNAME }}
-          password: ${{ secrets.MAVEN_MIRROR_PASSWORD }}
+          url: ${{ secrets.MAVEN_CENTRAL_MIRROR_URL }}
+          username: ${{ secrets.MAVEN_CENTRAL_MIRROR_USERNAME }}
+          password: ${{ secrets.MAVEN_CENTRAL_MIRROR_PASSWORD }}
 
       # Maven
       - run: ./mvnw --batch-mode verify
@@ -88,10 +88,10 @@ jobs:
 Uses the same files as the action.
 
 ```bash
-# Read by settings.xml and the init script
-export MAVEN_MIRROR_URL=https://repo.example.com/central
-export MAVEN_MIRROR_USERNAME=me
-export MAVEN_MIRROR_PASSWORD=secret
+# Read by maven-central-mirror.settings.xml and the init script
+export MAVEN_CENTRAL_MIRROR_URL=https://repo.example.com/central
+export MAVEN_CENTRAL_MIRROR_USERNAME=me
+export MAVEN_CENTRAL_MIRROR_PASSWORD=secret
 
 base=https://raw.githubusercontent.com/mhalbritter/maven-central-proxying/main/.github/actions/maven-central-mirror
 ```
@@ -99,8 +99,8 @@ base=https://raw.githubusercontent.com/mhalbritter/maven-central-proxying/main/.
 ### Maven:
 
 ```bash
-curl -fsSLO "$base/settings.xml"
-./mvnw --global-settings settings.xml -Dmaven.repo.local=/tmp/mirror-test-m2 verify
+curl -fsSLO "$base/maven-central-mirror.settings.xml"
+./mvnw --global-settings maven-central-mirror.settings.xml -Dmaven.repo.local=/tmp/mirror-test-m2 verify
 ```
 
 Drop `-Dmaven.repo.local` to use your Maven cache.
@@ -108,8 +108,8 @@ Drop `-Dmaven.repo.local` to use your Maven cache.
 ### Gradle:
 
 ```bash
-curl -fsSLO "$base/maven-mirror.init.gradle"
-GRADLE_USER_HOME=/tmp/mirror-test-gradle ./gradlew -I maven-mirror.init.gradle build --info
+curl -fsSLO "$base/maven-central-mirror.init.gradle"
+GRADLE_USER_HOME=/tmp/mirror-test-gradle ./gradlew -I maven-central-mirror.init.gradle build --info
 ```
 
 Drop the `GRADLE_USER_HOME` variable to use your Gradle cache.

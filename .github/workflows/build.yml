@@ -9,7 +9,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       # Step conditions can't read secrets, e.g. no mirror on forks
-      HAS_MAVEN_MIRROR: ${{ secrets.MAVEN_MIRROR_URL != '' }}
+      HAS_MAVEN_CENTRAL_MIRROR: ${{ secrets.MAVEN_CENTRAL_MIRROR_URL != '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -39,15 +39,15 @@ jobs:
           show-download-progress: true
 
       # Proves the builds below don't bypass the mirror
-      - if: ${{ env.HAS_MAVEN_MIRROR == 'true' }}
+      - if: ${{ env.HAS_MAVEN_CENTRAL_MIRROR == 'true' }}
         uses: ./.github/actions/blackhole-maven-central
 
-      - if: ${{ env.HAS_MAVEN_MIRROR == 'true' }}
+      - if: ${{ env.HAS_MAVEN_CENTRAL_MIRROR == 'true' }}
         uses: ./.github/actions/maven-central-mirror
         with:
-          url: ${{ secrets.MAVEN_MIRROR_URL }}
-          username: ${{ secrets.MAVEN_MIRROR_USERNAME }}
-          password: ${{ secrets.MAVEN_MIRROR_PASSWORD }}
+          url: ${{ secrets.MAVEN_CENTRAL_MIRROR_URL }}
+          username: ${{ secrets.MAVEN_CENTRAL_MIRROR_USERNAME }}
+          password: ${{ secrets.MAVEN_CENTRAL_MIRROR_PASSWORD }}
 
       - if: runner.os != 'Windows'
         run: ${{ matrix.command }}

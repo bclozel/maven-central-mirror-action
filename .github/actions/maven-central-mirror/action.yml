@@ -1,9 +1,9 @@
 name: Maven Central mirror
 description: Routes Maven Central downloads of all following Maven and Gradle builds in the job through a mirror.
 
-# Maven ──► MAVEN_ARGS / MAVEN_CONFIG --global-settings settings.xml ──┐
-# mvnw  ──► MVNW_REPOURL (Maven distribution) ─────────────────────────┼──► mirror ──► Maven Central
-# Gradle ─► ~/.gradle/init.d/maven-mirror.init.gradle ─────────────────┘
+# Maven ──► MAVEN_ARGS / MAVEN_CONFIG --global-settings maven-central-mirror.settings.xml ──┐
+# mvnw  ──► MVNW_REPOURL (Maven distribution) ────────────────────────────────────────────────┼──► mirror ──► Maven Central
+# Gradle ─► ~/.gradle/init.d/maven-central-mirror.init.gradle ──────────────────────────────┘
 
 inputs:
   url:
@@ -33,11 +33,11 @@ runs:
         # mvnw appends the distribution path, e.g. <url>/org/apache/maven/..., so drop a trailing slash
         url="${MIRROR_URL%/}"
 
-        # Read by settings.xml, the Gradle init script and mvnw
+        # Read by maven-central-mirror.settings.xml, the Gradle init script and mvnw
         {
-          echo "MAVEN_MIRROR_URL=$url"
-          echo "MAVEN_MIRROR_USERNAME=$MIRROR_USERNAME"
-          echo "MAVEN_MIRROR_PASSWORD=$MIRROR_PASSWORD"
+          echo "MAVEN_CENTRAL_MIRROR_URL=$url"
+          echo "MAVEN_CENTRAL_MIRROR_USERNAME=$MIRROR_USERNAME"
+          echo "MAVEN_CENTRAL_MIRROR_PASSWORD=$MIRROR_PASSWORD"
           echo "MVNW_REPOURL=$url"
           echo "MVNW_USERNAME=$MIRROR_USERNAME"
           echo "MVNW_PASSWORD=$MIRROR_PASSWORD"
@@ -51,7 +51,7 @@ runs:
         #   bin / script mvnw ──────► maven-wrapper.jar ─► mvnw passes MAVEN_CONFIG
         #
         # Each launcher reads only one of them, so the flag isn't duplicated.
-        settings="--global-settings $ACTION_PATH/settings.xml"
+        settings="--global-settings $ACTION_PATH/maven-central-mirror.settings.xml"
         {
           echo "MAVEN_ARGS=${MAVEN_ARGS:+$MAVEN_ARGS }$settings"
           echo "MAVEN_CONFIG=${MAVEN_CONFIG:+$MAVEN_CONFIG }$settings"
@@ -60,4 +60,4 @@ runs:
         # Gradle: applies every *.init.gradle in $GRADLE_USER_HOME/init.d, so builds need no -I flag
         init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
         mkdir -p "$init_dir"
-        cp "$ACTION_PATH/maven-mirror.init.gradle" "$init_dir/"
+        cp "$ACTION_PATH/maven-central-mirror.init.gradle" "$init_dir/"

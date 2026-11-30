@@ -1,42 +1,42 @@
 // Routes Maven Central through a mirror.
 //
-//   mavenCentral() ──► $MAVEN_MIRROR_URL ──► Maven Central (on cache miss)
+//   mavenCentral() ──► $MAVEN_CENTRAL_MIRROR_URL ──► Maven Central (on cache miss)
 //
 // Plugin resolution tries the mirror before the Gradle Plugin Portal, as the portal redirects
 // everything it doesn't host to Maven Central, e.g. the Spring Boot plugin's dependencies:
 //
-//   plugins { id(...) } ──► $MAVEN_MIRROR_URL   (dependencies)
-//                       └─► Gradle Plugin Portal (markers, plugins hosted by the portal)
+//   plugins { id(...) } ──► $MAVEN_CENTRAL_MIRROR_URL (dependencies)
+//                       └─► Gradle Plugin Portal      (markers, plugins hosted by the portal)
 //
 // Same for buildscript { } blocks, and for project repositories that declare the portal:
 //
 //   buildscript { repositories { gradlePluginPortal() } }
-//     ──► $MAVEN_MIRROR_URL ──► Gradle Plugin Portal
+//     ──► $MAVEN_CENTRAL_MIRROR_URL ──► Gradle Plugin Portal
 //
 // Needs env:
-//   MAVEN_MIRROR_URL       e.g. http://localhost:18080/central, unset or empty disables the mirror
-//   MAVEN_MIRROR_USERNAME  mirror credentials
-//   MAVEN_MIRROR_PASSWORD
+//   MAVEN_CENTRAL_MIRROR_URL       e.g. http://localhost:18080/central, unset or empty disables the mirror
+//   MAVEN_CENTRAL_MIRROR_USERNAME  mirror credentials
+//   MAVEN_CENTRAL_MIRROR_PASSWORD
 //
-// Use: gradle -I maven-mirror.init.gradle <task>
-//  or: cp maven-mirror.init.gradle ~/.gradle/init.d/
+// Use: gradle -I maven-central-mirror.init.gradle <task>
+//  or: cp maven-central-mirror.init.gradle ~/.gradle/init.d/
 
-apply plugin: MavenMirrorPlugin
+apply plugin: MavenCentralMirrorPlugin
 
-class MavenMirrorPlugin implements Plugin<Gradle> {
+class MavenCentralMirrorPlugin implements Plugin<Gradle> {
 
-    private static final String URL_ENV = 'MAVEN_MIRROR_URL'
+    private static final String URL_ENV = 'MAVEN_CENTRAL_MIRROR_URL'
 
-    private static final String USER_ENV = 'MAVEN_MIRROR_USERNAME'
+    private static final String USER_ENV = 'MAVEN_CENTRAL_MIRROR_USERNAME'
 
-    private static final String PASSWORD_ENV = 'MAVEN_MIRROR_PASSWORD'
+    private static final String PASSWORD_ENV = 'MAVEN_CENTRAL_MIRROR_PASSWORD'
 
     private static final String INSECURE_SCHEME = 'http'
 
-    private static final String MIRROR_REPO_NAME = 'MavenMirror'
+    private static final String MIRROR_REPO_NAME = 'MavenCentralMirror'
 
     // Keeps the portal's standard name free for the build's own gradlePluginPortal()
-    private static final String DEFAULT_PORTAL_NAME = 'MavenMirrorDefaultPortal'
+    private static final String DEFAULT_PORTAL_NAME = 'MavenCentralMirrorDefaultPortal'
 
     // Hosts serving Maven Central, e.g. https://repo.maven.apache.org/maven2/
     private static final Set<String> CENTRAL_HOSTS = ['repo.maven.apache.org', 'repo1.maven.org'] as Set
@@ -54,7 +54,7 @@ class MavenMirrorPlugin implements Plugin<Gradle> {
     void apply(Gradle gradle) {
         String mirrorUrl = System.getenv(URL_ENV)
         if (!mirrorUrl) {
-            Logging.getLogger(MavenMirrorPlugin).info("Maven mirror: ${URL_ENV} is not set, using Maven Central directly")
+            Logging.getLogger(MavenCentralMirrorPlugin).info("Maven Central mirror: ${URL_ENV} is not set, using Maven Central directly")
             return
         }
 
@@ -92,7 +92,7 @@ class MavenMirrorPlugin implements Plugin<Gradle> {
     private static String requireEnv(String name) {
         String value = System.getenv(name)
         if (value == null) {
-            throw new GradleException("Maven mirror: environment variable ${name} is not set")
+            throw new GradleException("Maven Central mirror: environment variable ${name} is not set")
         }
         return value
     }
