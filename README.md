@@ -20,7 +20,10 @@ Gradle ──► ~/.gradle/init.d/maven-central-mirror.init.gradle ────�
 
 ### Maven Wrapper
 
-`mvnw` downloads Maven through the mirror only if it is an [Apache Maven Wrapper](https://maven.apache.org/tools/wrapper/) 3.2.0 or newer. Older wrappers, e.g. Takari's `io.takari:maven-wrapper`, ignore the mirror and download Maven from Maven Central.
+Use an [Apache Maven Wrapper](https://maven.apache.org/tools/wrapper/) 3.2.0 or newer. Takari's `io.takari:maven-wrapper` 0.5.x uses the mirror, but:
+
+* It always downloads Maven 3.6.3, ignoring `distributionUrl` in `.mvn/wrapper/maven-wrapper.properties`.
+* If `maven-wrapper.jar` isn't committed, `mvnw` downloads it from `wrapperUrl` in `maven-wrapper.properties`, if set, instead of the mirror.
 
 Check the version in the `mvnw` header:
 
