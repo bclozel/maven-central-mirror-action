@@ -32,13 +32,23 @@ Check the version in the `mvnw` header:
 # Maven2 Start Up Batch script                               ← too old
 ```
 
-Update it, keeping the Maven version from `.mvn/wrapper/maven-wrapper.properties`:
+The mirror settings reach Maven through `MAVEN_CONFIG` or `MAVEN_ARGS`, depending on how Maven is started:
+
+| Launcher                                                                   | Reads          | Needs Maven |
+|----------------------------------------------------------------------------|----------------|-------------|
+| `mvnw` with `maven-wrapper.jar` (Takari, Apache `bin`, `script`, `source`) | `MAVEN_CONFIG` | any         |
+| `mvnw` without jar (Apache `only-script`, default since 3.3.0)             | `MAVEN_ARGS`   | 3.9.0+      |
+| `mvn`                                                                      | `MAVEN_ARGS`   | 3.9.0+      |
+
+Older Maven ignores `MAVEN_ARGS`, so its builds bypass the mirror. `distributionType` in `maven-wrapper.properties` shows the type.
+
+Update the wrapper, keeping the Maven version from `.mvn/wrapper/maven-wrapper.properties`:
 
 ```bash
 ./mvnw -N org.apache.maven.plugins:maven-wrapper-plugin:3.3.4:wrapper
 ```
 
-This replaces `mvnw`, `mvnw.cmd` and `maven-wrapper.properties`, and deletes `.mvn/wrapper/maven-wrapper.jar`.
+This replaces `mvnw`, `mvnw.cmd` and `maven-wrapper.properties`, and deletes `.mvn/wrapper/maven-wrapper.jar`. It switches to `only-script`, unless `maven-wrapper.properties` sets another `distributionType`. If the Maven version is older than 3.9.0, add `-Dmaven=<version>`, e.g. `-Dmaven=3.9.11`.
 
 ## `blackhole-maven-central`
 
