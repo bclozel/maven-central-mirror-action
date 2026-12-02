@@ -1,5 +1,7 @@
 .idea/
 maven/target/
 maven-bin-wrapper/target/
+maven-takari-0.4/target/
+maven-takari-0.5/target/
 gradle/build/
 gradle/.gradle/

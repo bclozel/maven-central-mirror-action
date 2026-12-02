@@ -15,13 +15,21 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         # maven-bin-wrapper: mvnw runs the committed maven-wrapper.jar instead of bin/mvn
-        project: [maven, maven-bin-wrapper, gradle]
+        # maven-takari-*: Takari wrapper jars, need seed-takari-wrapper. Their pom enforces the Maven version.
+        project: [maven, maven-bin-wrapper, maven-takari-0.4, maven-takari-0.5, gradle]
         # Adds the build command to each os / project combination
         include:
           - project: maven
             command: ./mvnw --batch-mode verify
           - project: maven-bin-wrapper
             command: ./mvnw --batch-mode verify
+          - project: maven-takari-0.4
+            command: ./mvnw --batch-mode verify
+            # distributionUrl from .mvn/wrapper/maven-wrapper.properties, for seed-takari-wrapper
+            takari-distribution-url: https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.2/apache-maven-3.10.2-bin.zip
+          - project: maven-takari-0.5
+            command: ./mvnw --batch-mode verify
+            takari-distribution-url: https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.2/apache-maven-3.10.2-bin.zip
           - project: gradle
             command: ./gradlew build
     defaults:
@@ -48,6 +56,13 @@ jobs:
           url: ${{ secrets.MAVEN_CENTRAL_MIRROR_URL }}
           username: ${{ secrets.MAVEN_CENTRAL_MIRROR_USERNAME }}
           password: ${{ secrets.MAVEN_CENTRAL_MIRROR_PASSWORD }}
+
+      # Only the Takari projects need it, the other wrappers download Maven via MVNW_REPOURL.
+      # Reads the mirror from the variables maven-central-mirror exports.
+      - if: ${{ env.HAS_MAVEN_CENTRAL_MIRROR == 'true' && matrix.takari-distribution-url }}
+        uses: ./.github/actions/seed-takari-wrapper
+        with:
+          distribution-urls: ${{ matrix.takari-distribution-url }}
 
       - if: runner.os != 'Windows'
         run: ${{ matrix.command }}

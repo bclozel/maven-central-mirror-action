@@ -1,0 +1,50 @@
+name: Seed Takari wrapper
+description: Pre-installs Maven distributions from a Maven Central mirror for Takari maven-wrapper jars, which can't download them from one.
+
+inputs:
+  distribution-urls:
+    description: 'distributionUrl values from .mvn/wrapper/maven-wrapper.properties, one per line'
+    required: true
+  url:
+    description: 'Mirror base URL, e.g. https://repo.example.com/central. Defaults to MAVEN_CENTRAL_MIRROR_URL, set by the maven-central-mirror action'
+    required: false
+  username:
+    description: Mirror username. Defaults to MAVEN_CENTRAL_MIRROR_USERNAME
+    required: false
+  password:
+    description: Mirror password or token. Defaults to MAVEN_CENTRAL_MIRROR_PASSWORD
+    required: false
+
+runs:
+  using: composite
+  steps:
+    - name: Seed Takari wrapper distributions
+      shell: bash
+      env:
+        DISTRIBUTION_URLS: ${{ inputs.distribution-urls }}
+        URL_INPUT: ${{ inputs.url }}
+        USERNAME_INPUT: ${{ inputs.username }}
+        PASSWORD_INPUT: ${{ inputs.password }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        # Inputs win over the variables the maven-central-mirror action exports
+        export MIRROR_URL="${URL_INPUT:-${MAVEN_CENTRAL_MIRROR_URL:-}}"
+        export MIRROR_USERNAME="${USERNAME_INPUT:-${MAVEN_CENTRAL_MIRROR_USERNAME:-}}"
+        export MIRROR_PASSWORD="${PASSWORD_INPUT:-${MAVEN_CENTRAL_MIRROR_PASSWORD:-}}"
+
+        # Keep the password out of logs, even if it's not passed from a secret
+        if [ -n "$MIRROR_PASSWORD" ]; then
+          echo "::add-mask::$MIRROR_PASSWORD"
+        fi
+
+        # One URL per line, whitespace and blank lines ignored
+        urls=()
+        while IFS= read -r line; do
+          line="${line//[[:space:]]/}"
+          if [ -n "$line" ]; then
+            urls+=("$line")
+          fi
+        done <<< "$DISTRIBUTION_URLS"
+
+        # Forward slashes, so Git Bash on Windows accepts the path, e.g. D:\a\_actions -> D:/a/_actions
+        bash "${ACTION_PATH//\\//}/seed-takari-wrapper.sh" "${urls[@]}"
