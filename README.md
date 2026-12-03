@@ -1,4 +1,4 @@
-# Maven Central proxying
+# Maven Central Mirror
 
 GitHub Actions to route Maven and Gradle builds through a Maven Central mirror.
 
