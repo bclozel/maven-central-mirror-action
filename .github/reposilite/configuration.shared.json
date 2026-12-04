@@ -1,0 +1,28 @@
+{
+  "maven": {
+    "repositories": [
+      {
+        "id": "central",
+        "visibility": "PRIVATE",
+        "proxied": [
+          {
+            "reference": "https://repo.maven.apache.org/maven2/",
+            "store": true,
+            "allowedExtensions": []
+          }
+        ]
+      },
+      {
+        "id": "gradle-plugins",
+        "visibility": "PRIVATE",
+        "proxied": [
+          {
+            "reference": "https://plugins.gradle.org/m2/",
+            "store": true,
+            "allowedExtensions": []
+          }
+        ]
+      }
+    ]
+  }
+}

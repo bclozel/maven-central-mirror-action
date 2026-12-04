@@ -1,0 +1,100 @@
+name: Build Linux
+
+# Mirrors Central and the portal with Reposilite in a container, so it needs no secrets, e.g. on forks.
+# The container has its own hosts file, so the blackhole doesn't cut off its upstreams:
+#
+#   build ──► localhost/central ─────────► Maven Central
+#         └─► localhost/gradle-plugins ──► Gradle Plugin Portal
+#
+# Linux only: macOS runners have no Docker, Windows runners no Linux containers. See build-macos-windows.yml.
+
+on:
+  push:
+  pull_request:
+
+env:
+  REPOSILITE_IMAGE: ghcr.io/dzikoysk/reposilite:3.6.8
+  REPOSILITE_PORT: 18080
+  # Throwaway token of the container, which only listens on localhost
+  REPOSILITE_USERNAME: ci
+  REPOSILITE_PASSWORD: ci-secret
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # maven-bin-wrapper: mvnw runs the committed maven-wrapper.jar instead of bin/mvn
+        # maven-takari-*: Takari wrapper jars, need seed-takari-wrapper. Their pom enforces the Maven version.
+        # gradle-portal-mirror: fails without a portal mirror, as the portal redirects to the blackholed Central
+        project: [maven, maven-bin-wrapper, maven-takari-0.4, maven-takari-0.5, gradle, gradle-portal-mirror]
+        # Adds the build command to each project
+        include:
+          - project: maven
+            command: ./mvnw --batch-mode verify
+          - project: maven-bin-wrapper
+            command: ./mvnw --batch-mode verify
+          - project: maven-takari-0.4
+            command: ./mvnw --batch-mode verify
+            # distributionUrl from .mvn/wrapper/maven-wrapper.properties, for seed-takari-wrapper
+            takari-distribution-url: https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.2/apache-maven-3.10.2-bin.zip
+          - project: maven-takari-0.5
+            command: ./mvnw --batch-mode verify
+            takari-distribution-url: https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.2/apache-maven-3.10.2-bin.zip
+          - project: gradle
+            command: ./gradlew build
+          - project: gradle-portal-mirror
+            command: ./gradlew build
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          # Log downloads, to show they come from the mirror
+          show-download-progress: true
+
+      # Copies the config, as the image's entrypoint changes the owner of mounted files
+      - name: Start Reposilite
+        working-directory: .
+        run: |
+          cp .github/reposilite/configuration.shared.json "$RUNNER_TEMP/"
+          docker run --detach --name reposilite \
+            --publish "127.0.0.1:$REPOSILITE_PORT:8080" \
+            --volume "$RUNNER_TEMP/configuration.shared.json:/app/configuration.shared.json" \
+            --env REPOSILITE_OPTS="--shared-configuration=/app/configuration.shared.json --token $REPOSILITE_USERNAME:$REPOSILITE_PASSWORD" \
+            "$REPOSILITE_IMAGE"
+
+          # Resets connections while starting, so retry on all errors
+          curl --retry 30 --retry-all-errors --retry-delay 1 --silent --show-error --output /dev/null \
+            "http://localhost:$REPOSILITE_PORT/"
+
+      # Proves the builds below don't bypass the mirror
+      - uses: ./.github/actions/blackhole-maven-central
+
+      # Same host for both, so the portal mirror reuses the Central mirror's token
+      - uses: ./.github/actions/maven-central-mirror
+        with:
+          url: http://localhost:${{ env.REPOSILITE_PORT }}/central
+          username: ${{ env.REPOSILITE_USERNAME }}
+          password: ${{ env.REPOSILITE_PASSWORD }}
+          plugin-portal-url: http://localhost:${{ env.REPOSILITE_PORT }}/gradle-plugins
+
+      # Only the Takari projects need it, the other wrappers download Maven via MVNW_REPOURL.
+      # Reads the mirror from the variables maven-central-mirror exports.
+      - if: ${{ matrix.takari-distribution-url }}
+        uses: ./.github/actions/seed-takari-wrapper
+        with:
+          distribution-urls: ${{ matrix.takari-distribution-url }}
+
+      - run: ${{ matrix.command }}
+
+      # Shows failed upstream requests, e.g. a refused redirect
+      - if: failure()
+        working-directory: .
+        run: docker logs reposilite

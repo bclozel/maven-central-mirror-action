@@ -1,4 +1,7 @@
-name: Build
+name: Build macOS / Windows
+
+# Uses an external mirror from secrets, e.g. Artifactory. Linux uses Reposilite, see build-linux.yml.
+# No portal mirror, so this covers builds without one.
 
 on:
   push:
@@ -13,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [macos-latest, windows-latest]
         # maven-bin-wrapper: mvnw runs the committed maven-wrapper.jar instead of bin/mvn
         # maven-takari-*: Takari wrapper jars, need seed-takari-wrapper. Their pom enforces the Maven version.
         project: [maven, maven-bin-wrapper, maven-takari-0.4, maven-takari-0.5, gradle]

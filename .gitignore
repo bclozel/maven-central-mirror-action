@@ -5,3 +5,5 @@ maven-takari-0.4/target/
 maven-takari-0.5/target/
 gradle/build/
 gradle/.gradle/
+gradle-portal-mirror/build/
+gradle-portal-mirror/.gradle/
