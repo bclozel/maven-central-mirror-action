@@ -71,11 +71,11 @@ jobs:
       # Optional: proves the build doesn't bypass the mirror
       - name: Blackhole Maven Central
         if: ${{ env.HAS_MAVEN_CENTRAL_MIRROR == 'true' }}
-        uses: mhalbritter/maven-central-proxying/.github/actions/blackhole-maven-central@main
+        uses: spring-io/maven-central-mirror-action/.github/actions/blackhole-maven-central@main
 
       - name: Set up Maven Central mirror
         if: ${{ env.HAS_MAVEN_CENTRAL_MIRROR == 'true' }}
-        uses: mhalbritter/maven-central-proxying/.github/actions/maven-central-mirror@main
+        uses: spring-io/maven-central-mirror-action/.github/actions/maven-central-mirror@main
         with:
           url: ${{ secrets.MAVEN_CENTRAL_MIRROR_URL }}
           username: ${{ secrets.MAVEN_CENTRAL_MIRROR_USERNAME }}
@@ -84,7 +84,7 @@ jobs:
       # Only for Takari wrappers which you can't update (e.g. in tags built through Antora)
       - name: Seed Takari wrapper
         if: ${{ env.HAS_MAVEN_CENTRAL_MIRROR == 'true' }}
-        uses: mhalbritter/maven-central-proxying/.github/actions/seed-takari-wrapper@main
+        uses: spring-io/maven-central-mirror-action/.github/actions/seed-takari-wrapper@main
         with:
           distribution-urls: |
             https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.0/apache-maven-3.9.0-bin.zip
@@ -103,7 +103,7 @@ Downloads the Maven distributions from the mirror, so Takari wrappers don't down
 
 ```yaml
 - name: Seed Takari wrapper
-  uses: mhalbritter/maven-central-proxying/.github/actions/seed-takari-wrapper@main
+  uses: spring-io/maven-central-mirror-action/.github/actions/seed-takari-wrapper@main
   with:
     distribution-urls: |
       https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.0/apache-maven-3.9.0-bin.zip
@@ -133,7 +133,7 @@ export MAVEN_CENTRAL_MIRROR_PORTAL_URL=https://repo.example.com/gradle-plugins
 export MAVEN_CENTRAL_MIRROR_PORTAL_USERNAME=me
 export MAVEN_CENTRAL_MIRROR_PORTAL_PASSWORD=secret
 
-base=https://raw.githubusercontent.com/mhalbritter/maven-central-proxying/main/.github/actions/maven-central-mirror
+base=https://raw.githubusercontent.com/spring-io/maven-central-mirror-action/main/.github/actions/maven-central-mirror
 ```
 
 ### Maven:
