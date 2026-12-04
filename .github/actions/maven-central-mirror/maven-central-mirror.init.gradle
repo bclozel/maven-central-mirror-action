@@ -13,10 +13,21 @@
 //   buildscript { repositories { gradlePluginPortal() } }
 //     ──► $MAVEN_CENTRAL_MIRROR_URL ──► Gradle Plugin Portal
 //
+// Optionally routes the portal through a mirror, too. Gradle ≥ 8.14.4 fails resolution when the
+// portal's redirect to a blackholed Maven Central is refused, instead of trying the next repository:
+//
+//   gradlePluginPortal() ──► $MAVEN_CENTRAL_MIRROR_PORTAL_URL ──► Gradle Plugin Portal (on cache miss)
+//
 // Needs env:
 //   MAVEN_CENTRAL_MIRROR_URL       e.g. http://localhost:18080/central, unset or empty disables the mirror
 //   MAVEN_CENTRAL_MIRROR_USERNAME  mirror credentials
 //   MAVEN_CENTRAL_MIRROR_PASSWORD
+//
+// Optional env:
+//   MAVEN_CENTRAL_MIRROR_PORTAL_URL       e.g. http://localhost:18080/gradle-plugins, unset or empty uses the portal directly
+//   MAVEN_CENTRAL_MIRROR_PORTAL_USERNAME  portal mirror credentials, unset or empty uses the mirror credentials
+//                                         if both mirrors share scheme, host and port, else none
+//   MAVEN_CENTRAL_MIRROR_PORTAL_PASSWORD
 //
 // Use: gradle -I maven-central-mirror.init.gradle <task>
 //  or: cp maven-central-mirror.init.gradle ~/.gradle/init.d/
@@ -31,7 +42,11 @@ class MavenCentralMirrorPlugin implements Plugin<Gradle> {
 
     private static final String PASSWORD_ENV = 'MAVEN_CENTRAL_MIRROR_PASSWORD'
 
-    private static final String INSECURE_SCHEME = 'http'
+    private static final String PORTAL_URL_ENV = 'MAVEN_CENTRAL_MIRROR_PORTAL_URL'
+
+    private static final String PORTAL_USER_ENV = 'MAVEN_CENTRAL_MIRROR_PORTAL_USERNAME'
+
+    private static final String PORTAL_PASSWORD_ENV = 'MAVEN_CENTRAL_MIRROR_PORTAL_PASSWORD'
 
     private static final String MIRROR_REPO_NAME = 'MavenCentralMirror'
 
@@ -44,11 +59,10 @@ class MavenCentralMirrorPlugin implements Plugin<Gradle> {
     // Host of the Gradle Plugin Portal, e.g. https://plugins.gradle.org/m2/
     private static final String PORTAL_HOST = 'plugins.gradle.org'
 
-    private URI url
+    private Mirror central
 
-    private String user
-
-    private String password
+    // null if the portal is used directly
+    private Mirror portal
 
     @Override
     void apply(Gradle gradle) {
@@ -58,9 +72,8 @@ class MavenCentralMirrorPlugin implements Plugin<Gradle> {
             return
         }
 
-        url = URI.create(mirrorUrl)
-        user = requireEnv(USER_ENV)
-        password = requireEnv(PASSWORD_ENV)
+        central = new Mirror(URI.create(mirrorUrl), requireEnv(USER_ENV), requireEnv(PASSWORD_ENV))
+        portal = portalMirror(central)
 
         gradle.beforeSettings { settings ->
             mirror(settings.buildscript.repositories)
@@ -82,8 +95,10 @@ class MavenCentralMirrorPlugin implements Plugin<Gradle> {
 
         // Project repositories are used after evaluation, so the mirror only goes first if needed
         gradle.afterProject { project ->
+            // Checked before mirroring, which moves the portal to another host
+            boolean portalDeclared = hasPortal(project.repositories)
             mirror(project.repositories)
-            if (hasPortal(project.repositories)) {
+            if (portalDeclared) {
                 addMirrorFirst(project.repositories)
             }
         }
@@ -95,6 +110,23 @@ class MavenCentralMirrorPlugin implements Plugin<Gradle> {
             throw new GradleException("Maven Central mirror: environment variable ${name} is not set")
         }
         return value
+    }
+
+    private static Mirror portalMirror(Mirror central) {
+        String portalUrl = System.getenv(PORTAL_URL_ENV)
+        if (!portalUrl) {
+            return null
+        }
+
+        URI url = URI.create(portalUrl)
+        String portalUser = System.getenv(PORTAL_USER_ENV)
+        String portalPassword = System.getenv(PORTAL_PASSWORD_ENV)
+        if (portalUser || portalPassword || !central.sameOrigin(url)) {
+            return new Mirror(url, portalUser ?: null, portalPassword ?: null)
+        }
+
+        // Same server, e.g. one Artifactory token for both. Never sends the token to another server.
+        return central.withUrl(url)
     }
 
     private void addToPlugins(RepositoryHandler repositories) {
@@ -114,7 +146,7 @@ class MavenCentralMirrorPlugin implements Plugin<Gradle> {
     private MavenArtifactRepository addMirror(RepositoryHandler repositories) {
         return repositories.maven {
             it.name = MIRROR_REPO_NAME
-            point(it)
+            central.point(it)
         }
     }
 
@@ -128,29 +160,24 @@ class MavenCentralMirrorPlugin implements Plugin<Gradle> {
     private void mirror(RepositoryHandler repositories) {
         repositories.withType(MavenArtifactRepository)
             .matching { isCentral(it) }
-            .configureEach { point(it) }
+            .configureEach { central.point(it) }
+
+        if (portal == null) {
+            return
+        }
+
+        // Includes the default portal added by addToPlugins
+        repositories.withType(MavenArtifactRepository)
+            .matching { isPortal(it) }
+            .configureEach { portal.point(it) }
     }
 
     private static boolean hasPortal(RepositoryHandler repositories) {
-        return repositories.withType(MavenArtifactRepository).any {
-            it.url?.host?.toLowerCase(Locale.ROOT) == PORTAL_HOST
-        }
+        return repositories.withType(MavenArtifactRepository).any { isPortal(it) }
     }
 
-    private void point(MavenArtifactRepository repository) {
-        // Locals, as closures would resolve url/password on their delegate (repository, credentials) first.
-        String mirrorUser = user
-        String mirrorPassword = password
-
-        repository.url = url
-
-        // Gradle rejects plain HTTP unless allowed, e.g. http://localhost:18080/central
-        repository.allowInsecureProtocol = url.scheme?.toLowerCase(Locale.ROOT) == INSECURE_SCHEME
-
-        repository.credentials { c ->
-            c.username = mirrorUser
-            c.password = mirrorPassword
-        }
+    private static boolean isPortal(MavenArtifactRepository repository) {
+        return repository.url?.host?.toLowerCase(Locale.ROOT) == PORTAL_HOST
     }
 
     private static boolean isCentral(MavenArtifactRepository repository) {
@@ -160,5 +187,56 @@ class MavenCentralMirrorPlugin implements Plugin<Gradle> {
 
         // Hosts are case-insensitive, e.g. Repo1.Maven.org
         return repository.url?.host?.toLowerCase(Locale.ROOT) in CENTRAL_HOSTS
+    }
+}
+
+// Mirror server a repository is repointed to, e.g. the Central or the portal mirror
+class Mirror {
+
+    private static final String INSECURE_SCHEME = 'http'
+
+    private final URI url
+
+    private final String user
+
+    private final String password
+
+    // Credentials may be null for anonymous access
+    Mirror(URI url, String user, String password) {
+        this.url = url
+        this.user = user
+        this.password = password
+    }
+
+    Mirror withUrl(URI other) {
+        return new Mirror(other, user, password)
+    }
+
+    // e.g. https://repo.example.com/central and https://repo.example.com/gradle-plugins
+    boolean sameOrigin(URI other) {
+        return url.scheme?.toLowerCase(Locale.ROOT) == other.scheme?.toLowerCase(Locale.ROOT)
+            && url.host?.toLowerCase(Locale.ROOT) == other.host?.toLowerCase(Locale.ROOT)
+            && url.port == other.port
+    }
+
+    void point(MavenArtifactRepository repository) {
+        // Locals, as closures would resolve url/password on their delegate (repository, credentials) first.
+        String mirrorUser = user
+        String mirrorPassword = password
+
+        repository.url = url
+
+        // Gradle rejects plain HTTP unless allowed, e.g. http://localhost:18080/central
+        repository.allowInsecureProtocol = url.scheme?.toLowerCase(Locale.ROOT) == INSECURE_SCHEME
+
+        // Anonymous, e.g. a portal mirror on another server without credentials
+        if (mirrorUser == null && mirrorPassword == null) {
+            return
+        }
+
+        repository.credentials { c ->
+            c.username = mirrorUser
+            c.password = mirrorPassword
+        }
     }
 }

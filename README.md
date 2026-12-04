@@ -10,13 +10,19 @@ Makes all later Maven and Gradle builds in the job download Maven Central artifa
 Maven  ──► MAVEN_ARGS / MAVEN_CONFIG --global-settings maven-central-mirror.settings.xml ──┐
 mvnw   ──► MVNW_REPOURL (Maven distribution) ─────────────────────────────────────────────────┼──► mirror ──► Maven Central
 Gradle ──► ~/.gradle/init.d/maven-central-mirror.init.gradle ────────────────────────────────┘
+             └─► plugin-portal-url (optional) ──► Gradle Plugin Portal
 ```
 
-| Input      | Description                                          |
-|------------|------------------------------------------------------|
-| `url`      | Mirror base URL, e.g. `https://repo.example.com/central` |
-| `username` | Mirror username                                      |
-| `password` | Mirror password or token                             |
+| Input                    | Default    | Description                                              |
+|--------------------------|------------|----------------------------------------------------------|
+| `url`                    | required   | Mirror base URL, e.g. `https://repo.example.com/central` |
+| `username`               | required   | Mirror username                                          |
+| `password`               | required   | Mirror password or token                                 |
+| `plugin-portal-url`      | none, uses the portal directly | Gradle Plugin Portal mirror URL, e.g. `https://repo.example.com/gradle-plugins` |
+| `plugin-portal-username` | `username` | Plugin Portal mirror username                            |
+| `plugin-portal-password` | `password` | Plugin Portal mirror password or token                   |
+
+The portal credentials default to the mirror's only if `plugin-portal-url` has the same scheme, host and port as `url`. Otherwise the portal mirror is used anonymously, so the mirror token never reaches another server.
 
 ### Maven Wrapper
 
@@ -121,6 +127,11 @@ Uses the same files as the action.
 export MAVEN_CENTRAL_MIRROR_URL=https://repo.example.com/central
 export MAVEN_CENTRAL_MIRROR_USERNAME=me
 export MAVEN_CENTRAL_MIRROR_PASSWORD=secret
+# Optional, Gradle only
+export MAVEN_CENTRAL_MIRROR_PORTAL_URL=https://repo.example.com/gradle-plugins
+# Optional, default to the ones above on the same scheme, host and port, else none
+export MAVEN_CENTRAL_MIRROR_PORTAL_USERNAME=me
+export MAVEN_CENTRAL_MIRROR_PORTAL_PASSWORD=secret
 
 base=https://raw.githubusercontent.com/mhalbritter/maven-central-proxying/main/.github/actions/maven-central-mirror
 ```

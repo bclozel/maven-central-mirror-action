@@ -4,6 +4,7 @@ description: Routes Maven Central downloads of all following Maven and Gradle bu
 # Maven ──► MAVEN_ARGS / MAVEN_CONFIG --global-settings maven-central-mirror.settings.xml ──┐
 # mvnw  ──► MVNW_REPOURL (Maven distribution) ────────────────────────────────────────────────┼──► mirror ──► Maven Central
 # Gradle ─► ~/.gradle/init.d/maven-central-mirror.init.gradle ──────────────────────────────┘
+#              └─► plugin-portal-url (optional) ──► Gradle Plugin Portal
 
 inputs:
   url:
@@ -15,6 +16,18 @@ inputs:
   password:
     description: Mirror password or token
     required: true
+  plugin-portal-url:
+    description: Gradle Plugin Portal mirror URL, e.g. https://repo.example.com/gradle-plugins. Empty uses the portal directly.
+    required: false
+    default: ''
+  plugin-portal-username:
+    description: Plugin Portal mirror username, defaults to username if plugin-portal-url has the same scheme, host and port as url, else none
+    required: false
+    default: ''
+  plugin-portal-password:
+    description: Plugin Portal mirror password or token, defaults to password if plugin-portal-url has the same scheme, host and port as url, else none
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -25,10 +38,22 @@ runs:
         MIRROR_URL: ${{ inputs.url }}
         MIRROR_USERNAME: ${{ inputs.username }}
         MIRROR_PASSWORD: ${{ inputs.password }}
+        PORTAL_URL: ${{ inputs.plugin-portal-url }}
+        PORTAL_USERNAME: ${{ inputs.plugin-portal-username }}
+        PORTAL_PASSWORD: ${{ inputs.plugin-portal-password }}
         ACTION_PATH: ${{ github.action_path }}
       run: |
         # Keep the password out of logs, even if it's not passed from a secret
         echo "::add-mask::$MIRROR_PASSWORD"
+        if [ -n "$PORTAL_PASSWORD" ]; then
+          echo "::add-mask::$PORTAL_PASSWORD"
+        fi
+
+        # Portal credentials without a portal URL are most likely a mistake
+        if [ -z "$PORTAL_URL" ] && [ -n "$PORTAL_USERNAME$PORTAL_PASSWORD" ]; then
+          echo "::error::plugin-portal-username and plugin-portal-password need plugin-portal-url"
+          exit 1
+        fi
 
         # mvnw appends the distribution path, e.g. <url>/org/apache/maven/..., so drop a trailing slash
         url="${MIRROR_URL%/}"
@@ -41,6 +66,13 @@ runs:
           echo "MVNW_REPOURL=$url"
           echo "MVNW_USERNAME=$MIRROR_USERNAME"
           echo "MVNW_PASSWORD=$MIRROR_PASSWORD"
+        } >> "$GITHUB_ENV"
+
+        # Read by the Gradle init script only. Empty credentials fall back to the mirror credentials there.
+        {
+          echo "MAVEN_CENTRAL_MIRROR_PORTAL_URL=$PORTAL_URL"
+          echo "MAVEN_CENTRAL_MIRROR_PORTAL_USERNAME=$PORTAL_USERNAME"
+          echo "MAVEN_CENTRAL_MIRROR_PORTAL_PASSWORD=$PORTAL_PASSWORD"
         } >> "$GITHUB_ENV"
 
         # Maven: both variables go before the CLI arguments, and the first --global-settings wins,
