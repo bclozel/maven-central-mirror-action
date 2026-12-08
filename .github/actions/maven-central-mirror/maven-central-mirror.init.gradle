@@ -32,6 +32,8 @@
 // Use: gradle -I maven-central-mirror.init.gradle <task>
 //  or: cp maven-central-mirror.init.gradle ~/.gradle/init.d/
 
+import org.gradle.util.GradleVersion
+
 apply plugin: MavenCentralMirrorPlugin
 
 class MavenCentralMirrorPlugin implements Plugin<Gradle> {
@@ -75,15 +77,26 @@ class MavenCentralMirrorPlugin implements Plugin<Gradle> {
         central = new Mirror(URI.create(mirrorUrl), requireEnv(USER_ENV), requireEnv(PASSWORD_ENV))
         portal = portalMirror(central)
 
-        gradle.beforeSettings { settings ->
+        // Gradle < 6.0 has no beforeSettings: settings buildscript repositories are resolved before
+        // settingsEvaluated, so only plugin repositories can be mirrored, after the declared ones.
+        Closure configureSettings = { settings ->
             mirror(settings.buildscript.repositories)
             addMirror(settings.buildscript.repositories)
             mirror(settings.pluginManagement.repositories)
             addToPlugins(settings.pluginManagement.repositories)
         }
+        if (GradleVersion.current().baseVersion >= GradleVersion.version('6.0')) {
+            gradle.beforeSettings(configureSettings)
+        }
+        else {
+            gradle.settingsEvaluated(configureSettings)
+        }
 
+        // dependencyResolutionManagement needs Gradle 6.8+
         gradle.settingsEvaluated { settings ->
-            mirror(settings.dependencyResolutionManagement.repositories)
+            if (settings.hasProperty('dependencyResolutionManagement')) {
+                mirror(settings.dependencyResolutionManagement.repositories)
+            }
         }
 
         // Buildscript repositories are used as soon as the block ends, too early to insert the mirror
@@ -214,9 +227,9 @@ class Mirror {
 
     // e.g. https://repo.example.com/central and https://repo.example.com/gradle-plugins
     boolean sameOrigin(URI other) {
-        return url.scheme?.toLowerCase(Locale.ROOT) == other.scheme?.toLowerCase(Locale.ROOT)
-            && url.host?.toLowerCase(Locale.ROOT) == other.host?.toLowerCase(Locale.ROOT)
-            && url.port == other.port
+        return url.scheme?.toLowerCase(Locale.ROOT) == other.scheme?.toLowerCase(Locale.ROOT) &&
+            url.host?.toLowerCase(Locale.ROOT) == other.host?.toLowerCase(Locale.ROOT) &&
+            url.port == other.port
     }
 
     void point(MavenArtifactRepository repository) {
@@ -227,7 +240,10 @@ class Mirror {
         repository.url = url
 
         // Gradle rejects plain HTTP unless allowed, e.g. http://localhost:18080/central
-        repository.allowInsecureProtocol = url.scheme?.toLowerCase(Locale.ROOT) == INSECURE_SCHEME
+        // allowInsecureProtocol needs Gradle 6.0+, earlier versions allow HTTP anyway
+        if (repository.hasProperty('allowInsecureProtocol')) {
+            repository.allowInsecureProtocol = url.scheme?.toLowerCase(Locale.ROOT) == INSECURE_SCHEME
+        }
 
         // Anonymous, e.g. a portal mirror on another server without credentials
         if (mirrorUser == null && mirrorPassword == null) {
